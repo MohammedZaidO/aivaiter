@@ -1,14 +1,17 @@
+import crypto from 'crypto';
 import { NextResponse } from 'next/server';
-import { db, resetDemo } from '@/lib/db';
+import { db } from '@/lib/db';
+
+const MAX_SLOT_CAPACITY = 20;
 
 // GET all bookings
 export async function GET() {
   try {
     const bookings = db.prepare(`
-      SELECT * FROM bookings 
+      SELECT * FROM bookings
       ORDER BY created_at DESC
     `).all();
-    
+
     return NextResponse.json({ bookings });
   } catch (error) {
     console.error('Error fetching bookings:', error);
@@ -16,29 +19,100 @@ export async function GET() {
   }
 }
 
-// POST create new booking
+// POST create new booking (transactional conflict check + optional idempotencyKey)
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { name, phone, email, date, time, guests, specialRequest } = body;
+    const { name, phone, email, date, time, guests, specialRequest, idempotencyKey } = body;
 
-    // Validate required fields
-    if (!name || !phone || !date || !time || !guests) {
+    if (!name || !phone || !date || !time || guests === undefined || guests === null) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
     }
 
-    // Generate reference number
-    const reference = `BK${String(Date.now()).slice(-6)}`;
+    const guestCount = Number(guests);
+    if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > MAX_SLOT_CAPACITY) {
+      return NextResponse.json(
+        { error: `Guests must be an integer between 1 and ${MAX_SLOT_CAPACITY}` },
+        { status: 400 }
+      );
+    }
 
-    const result = db.prepare(`
-      INSERT INTO bookings (reference, name, phone, email, date, time, guests, special_request, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(reference, name, phone, email || null, date, time, guests, specialRequest || null, 'pending');
+    const key = typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim() : null;
 
-    return NextResponse.json({ 
-      success: true, 
-      reference,
-      bookingId: result.lastInsertRowid 
+    const createBookingTx = db.transaction(() => {
+      if (key) {
+        const existing = db
+          .prepare('SELECT id, reference, status FROM bookings WHERE idempotency_key = ?')
+          .get(key) as { id: number; reference: string; status: string } | undefined;
+        if (existing) {
+          return { kind: 'idempotent' as const, existing };
+        }
+      }
+
+      const slotUsage = db
+        .prepare(
+          `SELECT COALESCE(SUM(guests), 0) as total
+           FROM bookings
+           WHERE date = ? AND time = ? AND status != 'cancelled'`
+        )
+        .get(date, time) as { total: number };
+
+      if (slotUsage.total + guestCount > MAX_SLOT_CAPACITY) {
+        return {
+          kind: 'conflict' as const,
+          remaining: Math.max(0, MAX_SLOT_CAPACITY - slotUsage.total),
+        };
+      }
+
+      const reference = `BK${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const result = db
+        .prepare(
+          `INSERT INTO bookings (reference, name, phone, email, date, time, guests, special_request, status, idempotency_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          reference,
+          String(name).trim(),
+          String(phone).trim(),
+          email || null,
+          String(date).trim(),
+          String(time).trim(),
+          guestCount,
+          specialRequest || null,
+          'pending',
+          key
+        );
+
+      return { kind: 'created' as const, reference, bookingId: result.lastInsertRowid };
+    });
+
+    const outcome = createBookingTx();
+
+    if (outcome.kind === 'idempotent') {
+      return NextResponse.json({
+        success: true,
+        idempotent: true,
+        reference: outcome.existing.reference,
+        bookingId: outcome.existing.id,
+      });
+    }
+
+    if (outcome.kind === 'conflict') {
+      return NextResponse.json(
+        {
+          error: 'Requested time slot exceeds capacity',
+          remainingSeats: outcome.remaining,
+          maxSlotCapacity: MAX_SLOT_CAPACITY,
+        },
+        { status: 409 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      idempotent: false,
+      reference: outcome.reference,
+      bookingId: outcome.bookingId,
     });
   } catch (error) {
     console.error('Error creating booking:', error);
@@ -57,8 +131,8 @@ export async function PATCH(req: Request) {
     }
 
     db.prepare(`
-      UPDATE bookings 
-      SET status = ?, updated_at = CURRENT_TIMESTAMP 
+      UPDATE bookings
+      SET status = ?, updated_at = CURRENT_TIMESTAMP
       WHERE id = ?
     `).run(status, id);
 

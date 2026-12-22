@@ -23,7 +23,7 @@ const faqs = [
   },
   {
     question: "Is my data secure?",
-    answer: "Yes, we take data security seriously. AIVaiter is GDPR compliant and uses enterprise-grade encryption for all data transmission and storage. Your customer data remains yours and is never shared with third parties.",
+    answer: "This interactive demo runs locally with synthetic restaurant data stored in SQLite and does not collect real guest payment or production records. A live restaurant deployment requires venue-configured TLS, access controls, data retention policies, and applicable UAE/GDPR compliance review.",
   },
   {
     question: "Do I need technical knowledge to use AIVaiter?",

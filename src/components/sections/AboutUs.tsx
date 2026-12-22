@@ -108,18 +108,18 @@ export default function AboutUsSection() {
 
                 <div className="space-y-4">
                   <div className="bg-[var(--background)] p-6 rounded-2xl border border-[var(--border)] shadow-sm">
-                    <div className="text-4xl font-sans font-bold text-[var(--primary)] mb-2">50+</div>
-                    <p className="text-[var(--foreground-secondary)] text-sm">Dubai Venues Trust Us</p>
+                    <div className="text-4xl font-sans font-bold text-[var(--primary)] mb-2">4</div>
+                    <p className="text-[var(--foreground-secondary)] text-sm">Languages in Demo (EN, AR, HI, FR)</p>
                   </div>
 
                   <div className="bg-[var(--background)] p-6 rounded-2xl border border-[var(--border)] shadow-sm">
                     <div className="text-4xl font-sans font-bold text-[var(--primary)] mb-2">24/7</div>
-                    <p className="text-[var(--foreground-secondary)] text-sm">AI-Powered Support</p>
+                    <p className="text-[var(--foreground-secondary)] text-sm">Automated Demo Assistant</p>
                   </div>
 
                   <div className="bg-[var(--background)] p-6 rounded-2xl border border-[var(--border)] shadow-sm">
-                    <div className="text-4xl font-sans font-bold text-[var(--primary)] mb-2">98%</div>
-                    <p className="text-[var(--foreground-secondary)] text-sm">Client Satisfaction Rate</p>
+                    <div className="text-4xl font-sans font-bold text-[var(--primary)] mb-2">SQLite</div>
+                    <p className="text-[var(--foreground-secondary)] text-sm">Local Prototype Persistence (Demo Data)</p>
                   </div>
                 </div>
 

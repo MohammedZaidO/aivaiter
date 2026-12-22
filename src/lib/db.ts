@@ -2,8 +2,8 @@ import Database from 'better-sqlite3';
 import path from 'path';
 import fs from 'fs';
 
-const dbDir = path.join(process.cwd(), 'data');
-const dbPath = path.join(dbDir, 'aivaiter-demo.db');
+const dbPath = process.env.AIVAITER_DB_PATH || path.join(process.cwd(), 'data', 'aivaiter-demo.db');
+const dbDir = path.dirname(dbPath);
 
 // Ensure data directory exists
 if (!fs.existsSync(dbDir)) {
@@ -30,10 +30,18 @@ export function initDb() {
       guests INTEGER NOT NULL,
       special_request TEXT,
       status TEXT DEFAULT 'pending',
+      idempotency_key TEXT UNIQUE,
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       updated_at TEXT DEFAULT CURRENT_TIMESTAMP
     )
   `);
+
+  // Safe migration for pre-existing local SQLite databases
+  const bookingCols = db.prepare(`PRAGMA table_info(bookings)`).all() as { name: string }[];
+  if (!bookingCols.some((c) => c.name === 'idempotency_key')) {
+    db.exec(`ALTER TABLE bookings ADD COLUMN idempotency_key TEXT`);
+    db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_idempotency_key ON bookings(idempotency_key) WHERE idempotency_key IS NOT NULL`);
+  }
 
   // Orders table
   db.exec(`

@@ -579,6 +579,8 @@ export default function ChatWidget() {
         date: booking.dateLabel || booking.date,
         time: booking.time,
         guests: booking.guests,
+        name: booking.name,
+        phone: booking.phone,
         specialRequest: booking.specialRequest
       }
     }));

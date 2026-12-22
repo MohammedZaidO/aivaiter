@@ -1,0 +1,12 @@
+{
+  "datasetSize": 40,
+  "passed": 40,
+  "p50_ms": 0.347,
+  "p95_ms": 1.177,
+  "max_ms": 1.361,
+  "knownGaps": [
+    "No authentication/authorization middleware on PATCH/DELETE /api/bookings or POST /api/demo/reset",
+    "No ISO-8601 timezone normalization (Asia/Dubai vs UTC) on date/time strings",
+    "No dedicated human-escalation backend route/ticket table"
+  ]
+}

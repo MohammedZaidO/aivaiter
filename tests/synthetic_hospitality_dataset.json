@@ -1,0 +1,491 @@
+[
+  {
+    "id": "ml_en_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Sarah Jenkins",
+      "phone": "+971501000001",
+      "idempotencyKey": "syn-1"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "ml_ar_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "محمد زيد",
+      "phone": "+971501000002",
+      "specialRequest": "طاولة هادئة"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "ml_hi_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "आरव शर्मा",
+      "phone": "+971501000003",
+      "specialRequest": "शाकाहारी मेनू"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "ml_fr_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Élodie Moreau",
+      "phone": "+971501000004",
+      "specialRequest": "Près de la fenêtre"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "ml_en_2",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Omar Al Mansoori",
+      "phone": "+971501000005"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "idem_replay_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Sarah Jenkins",
+      "phone": "+971501000001",
+      "idempotencyKey": "syn-1"
+    },
+    "expectStatus": 200
+  },
+  {
+    "id": "idem_replay_2",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Sarah Jenkins",
+      "phone": "+971501000001",
+      "idempotencyKey": "syn-1"
+    },
+    "expectStatus": 200
+  },
+  {
+    "id": "idem_replay_3",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Sarah Jenkins",
+      "phone": "+971501000001",
+      "idempotencyKey": "syn-1"
+    },
+    "expectStatus": 200
+  },
+  {
+    "id": "idem_replay_4",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Sarah Jenkins",
+      "phone": "+971501000001",
+      "idempotencyKey": "syn-1"
+    },
+    "expectStatus": 200
+  },
+  {
+    "id": "idem_replay_5",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 4,
+      "name": "Sarah Jenkins",
+      "phone": "+971501000001",
+      "idempotencyKey": "syn-1"
+    },
+    "expectStatus": 200
+  },
+  {
+    "id": "conflict_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 1",
+      "phone": "+97150999000"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_2",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 2",
+      "phone": "+97150999001"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_3",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 3",
+      "phone": "+97150999002"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_4",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 4",
+      "phone": "+97150999003"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_5",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 5",
+      "phone": "+97150999004"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_6",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 6",
+      "phone": "+97150999005"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_7",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 7",
+      "phone": "+97150999006"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_8",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 8",
+      "phone": "+97150999007"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_9",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 9",
+      "phone": "+97150999008"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "conflict_10",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-05",
+      "time": "19:00",
+      "guests": 2,
+      "name": "Overflow 10",
+      "phone": "+97150999009"
+    },
+    "expectStatus": 409
+  },
+  {
+    "id": "inv_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": 0,
+      "name": "Zero",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_2",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": -3,
+      "name": "Neg",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_3",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": 25,
+      "name": "Huge",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_4",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": 2.5,
+      "name": "Float",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_5",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": "abc",
+      "name": "NaN",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_6",
+    "type": "book",
+    "payload": {
+      "date": "",
+      "time": "19:00",
+      "guests": 2,
+      "name": "NoDate",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_7",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "",
+      "guests": 2,
+      "name": "NoTime",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_8",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": 2,
+      "name": "",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_9",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": 2,
+      "name": "NoPhone",
+      "phone": ""
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "inv_10",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-06",
+      "time": "19:00",
+      "guests": null,
+      "name": "NullGuests",
+      "phone": "+971500000000"
+    },
+    "expectStatus": 400
+  },
+  {
+    "id": "slot_ok_1",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-10",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 1",
+      "phone": "+97150888000"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_2",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-11",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 2",
+      "phone": "+97150888001"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_3",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-12",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 3",
+      "phone": "+97150888002"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_4",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-13",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 4",
+      "phone": "+97150888003"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_5",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-14",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 5",
+      "phone": "+97150888004"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_6",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-15",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 6",
+      "phone": "+97150888005"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_7",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-16",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 7",
+      "phone": "+97150888006"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_8",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-17",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 8",
+      "phone": "+97150888007"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_9",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-18",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 9",
+      "phone": "+97150888008"
+    },
+    "expectStatus": 201
+  },
+  {
+    "id": "slot_ok_10",
+    "type": "book",
+    "payload": {
+      "date": "2027-01-19",
+      "time": "20:30",
+      "guests": 2,
+      "name": "Guest Slot 10",
+      "phone": "+97150888009"
+    },
+    "expectStatus": 201
+  }
+]

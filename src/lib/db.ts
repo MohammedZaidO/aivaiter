@@ -38,6 +38,9 @@ export function initDb() {
 
   // Safe migration for pre-existing local SQLite databases
   const bookingCols = db.prepare(`PRAGMA table_info(bookings)`).all() as { name: string }[];
+  if (!bookingCols.some((c) => c.name === 'slot_iso')) {
+    db.exec(`ALTER TABLE bookings ADD COLUMN slot_iso TEXT`);
+  }
   if (!bookingCols.some((c) => c.name === 'idempotency_key')) {
     db.exec(`ALTER TABLE bookings ADD COLUMN idempotency_key TEXT`);
     db.exec(`CREATE UNIQUE INDEX IF NOT EXISTS idx_bookings_idempotency_key ON bookings(idempotency_key) WHERE idempotency_key IS NOT NULL`);
@@ -97,6 +100,19 @@ export function initDb() {
 
   // Menu edits table
   db.exec(`
+    
+    CREATE TABLE IF NOT EXISTS escalations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ticket_id TEXT UNIQUE NOT NULL,
+      booking_reference TEXT,
+      guest_name TEXT NOT NULL,
+      contact TEXT,
+      reason TEXT NOT NULL,
+      status TEXT DEFAULT 'queued_local_demo',
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+
     CREATE TABLE IF NOT EXISTS menu_edits (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       item_id TEXT NOT NULL,

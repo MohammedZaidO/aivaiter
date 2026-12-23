@@ -1,49 +1,63 @@
-import crypto from 'crypto';
 import { NextResponse } from 'next/server';
+import crypto from 'node:crypto';
 import { db } from '@/lib/db';
+import { verifyAdminRequest } from '@/lib/adminAuth';
+import { normalizeRestaurantSlot, RESTAURANT_TIMEZONE } from '@/lib/timezone';
 
 const MAX_SLOT_CAPACITY = 20;
 
-// GET all bookings
-export async function GET() {
+// GET all bookings (admin-only to protect customer PII)
+export async function GET(req: Request) {
+  const auth = verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
-    const bookings = db.prepare(`
-      SELECT * FROM bookings
-      ORDER BY created_at DESC
-    `).all();
-
-    return NextResponse.json({ bookings });
+        const bookings = db.prepare('SELECT * FROM bookings ORDER BY created_at DESC').all();
+    return NextResponse.json({ bookings, timezone: RESTAURANT_TIMEZONE });
   } catch (error) {
     console.error('Error fetching bookings:', error);
     return NextResponse.json({ error: 'Failed to fetch bookings' }, { status: 500 });
   }
 }
 
-// POST create new booking (transactional conflict check + optional idempotencyKey)
+// POST create a new booking (public guest endpoint with Asia/Dubai normalization, capacity & idempotency)
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { name, phone, email, date, time, guests, specialRequest, idempotencyKey } = body;
 
-    if (!name || !phone || !date || !time || guests === undefined || guests === null) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    if (!name || !phone || !date || !time) {
+      return NextResponse.json(
+        { error: 'Missing required booking fields (name, phone, date, time).' },
+        { status: 400 }
+      );
+    }
+
+    const normalized = normalizeRestaurantSlot(String(date), String(time));
+    if (!normalized) {
+      return NextResponse.json(
+        { error: 'Invalid date or time format. Expected YYYY-MM-DD and HH:MM (or 12h AM/PM) in Asia/Dubai (+04:00).' },
+        { status: 400 }
+      );
     }
 
     const guestCount = Number(guests);
     if (!Number.isInteger(guestCount) || guestCount < 1 || guestCount > MAX_SLOT_CAPACITY) {
       return NextResponse.json(
-        { error: `Guests must be an integer between 1 and ${MAX_SLOT_CAPACITY}` },
+        { error: `Guest count must be an integer between 1 and ${MAX_SLOT_CAPACITY}.` },
         { status: 400 }
       );
     }
 
-    const key = typeof idempotencyKey === 'string' && idempotencyKey.trim() ? idempotencyKey.trim() : null;
+    const headerKey = req.headers.get('idempotency-key') || req.headers.get('x-idempotency-key');
+    const key = (idempotencyKey || headerKey || '').trim() || null;
 
-    const createBookingTx = db.transaction(() => {
+        const createBookingTx = db.transaction(() => {
       if (key) {
         const existing = db
-          .prepare('SELECT id, reference, status FROM bookings WHERE idempotency_key = ?')
-          .get(key) as { id: number; reference: string; status: string } | undefined;
+          .prepare('SELECT id, reference, status, date, time, slot_iso FROM bookings WHERE idempotency_key = ?')
+          .get(key) as { id: number; reference: string; status: string; date: string; time: string; slot_iso?: string } | undefined;
         if (existing) {
           return { kind: 'idempotent' as const, existing };
         }
@@ -55,7 +69,7 @@ export async function POST(req: Request) {
            FROM bookings
            WHERE date = ? AND time = ? AND status != 'cancelled'`
         )
-        .get(date, time) as { total: number };
+        .get(normalized.date, normalized.time) as { total: number };
 
       if (slotUsage.total + guestCount > MAX_SLOT_CAPACITY) {
         return {
@@ -65,97 +79,103 @@ export async function POST(req: Request) {
       }
 
       const reference = `BK${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-      const result = db
+      const info = db
         .prepare(
-          `INSERT INTO bookings (reference, name, phone, email, date, time, guests, special_request, status, idempotency_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          `INSERT INTO bookings (reference, name, phone, email, date, time, slot_iso, guests, special_request, status, idempotency_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)`
         )
         .run(
           reference,
           String(name).trim(),
           String(phone).trim(),
-          email || null,
-          String(date).trim(),
-          String(time).trim(),
+          email ? String(email).trim() : null,
+          normalized.date,
+          normalized.time,
+          normalized.isoSlot,
           guestCount,
-          specialRequest || null,
-          'pending',
+          specialRequest ? String(specialRequest).trim() : null,
           key
         );
 
-      return { kind: 'created' as const, reference, bookingId: result.lastInsertRowid };
+      return {
+        kind: 'created' as const,
+        booking: {
+          id: info.lastInsertRowid,
+          reference,
+          date: normalized.date,
+          time: normalized.time,
+          slotIso: normalized.isoSlot,
+          timezone: RESTAURANT_TIMEZONE,
+          guests: guestCount,
+          status: 'confirmed',
+        },
+      };
     });
 
-    const outcome = createBookingTx();
+    const outcome = createBookingTx.immediate();
 
     if (outcome.kind === 'idempotent') {
       return NextResponse.json({
         success: true,
-        idempotent: true,
-        reference: outcome.existing.reference,
-        bookingId: outcome.existing.id,
+        idempotentReplay: true,
+        booking: outcome.existing,
       });
     }
 
     if (outcome.kind === 'conflict') {
       return NextResponse.json(
         {
-          error: 'Requested time slot exceeds capacity',
-          remainingSeats: outcome.remaining,
-          maxSlotCapacity: MAX_SLOT_CAPACITY,
+          error: `Requested slot ${normalized.isoSlot} exceeds capacity (${MAX_SLOT_CAPACITY} guests max). Remaining seats: ${outcome.remaining}.`,
+          remainingCapacity: outcome.remaining,
         },
         { status: 409 }
       );
     }
 
-    return NextResponse.json({
-      success: true,
-      idempotent: false,
-      reference: outcome.reference,
-      bookingId: outcome.bookingId,
-    });
+    return NextResponse.json(
+      { success: true, idempotentReplay: false, booking: outcome.booking },
+      { status: 201 }
+    );
   } catch (error) {
     console.error('Error creating booking:', error);
     return NextResponse.json({ error: 'Failed to create booking' }, { status: 500 });
   }
 }
 
-// PATCH update booking status
+// PATCH update booking status (admin-only)
 export async function PATCH(req: Request) {
+  const auth = verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const body = await req.json();
     const { id, status } = body;
-
     if (!id || !status) {
-      return NextResponse.json({ error: 'Missing id or status' }, { status: 400 });
+      return NextResponse.json({ error: 'Booking id and status are required' }, { status: 400 });
     }
-
-    db.prepare(`
-      UPDATE bookings
-      SET status = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(status, id);
-
-    return NextResponse.json({ success: true });
+        db.prepare('UPDATE bookings SET status = ? WHERE id = ?').run(status, id);
+    return NextResponse.json({ success: true, id, status });
   } catch (error) {
     console.error('Error updating booking:', error);
     return NextResponse.json({ error: 'Failed to update booking' }, { status: 500 });
   }
 }
 
-// DELETE booking
+// DELETE booking (admin-only)
 export async function DELETE(req: Request) {
+  const auth = verifyAdminRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
   try {
     const { searchParams } = new URL(req.url);
     const id = searchParams.get('id');
-
     if (!id) {
-      return NextResponse.json({ error: 'Missing id' }, { status: 400 });
+      return NextResponse.json({ error: 'Booking id is required' }, { status: 400 });
     }
-
-    db.prepare('DELETE FROM bookings WHERE id = ?').run(id);
-
-    return NextResponse.json({ success: true });
+        db.prepare('DELETE FROM bookings WHERE id = ?').run(id);
+    return NextResponse.json({ success: true, id });
   } catch (error) {
     console.error('Error deleting booking:', error);
     return NextResponse.json({ error: 'Failed to delete booking' }, { status: 500 });

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { query } from '@/lib/pg';
-import { requireRole } from '@/lib/rbac';
+import { authenticateStaff, requireRole } from '@/lib/rbac';
 import { ensureInitialized } from '@/lib/seed';
 import {
   createOrderSchema,
@@ -90,6 +90,16 @@ export async function POST(req: Request) {
         { error: parsed.error.issues[0]?.message || 'Invalid order payload.' },
         { status: 400 },
       );
+    }
+
+    if ((parsed.data.discountFils ?? 0) > 0) {
+      const auth = await authenticateStaff(req);
+      if (!auth.ok || auth.actor.role !== 'manager') {
+        return NextResponse.json(
+          { error: 'Manager authorization is required to apply order discounts.' },
+          { status: 403 },
+        );
+      }
     }
 
     const outcome = await createValidatedOrder(parsed.data);

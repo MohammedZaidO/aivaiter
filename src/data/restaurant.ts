@@ -155,7 +155,7 @@ export function getMockAvailability(dateStr: string): TimeSlot[] {
     if (day === 0 || day === 6) {
       return mockAvailability.weekend;
     }
-  } catch (e) {
+  } catch {
     // ignore
   }
   return mockAvailability.default;

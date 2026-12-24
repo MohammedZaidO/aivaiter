@@ -1,103 +1,163 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { z } from 'zod';
+import { query } from '@/lib/pg';
+import { requireRole } from '@/lib/rbac';
+import { ensureInitialized } from '@/lib/seed';
+import {
+  createOrderSchema,
+  createValidatedOrder,
+  transitionOrderStatus,
+} from '@/lib/services/orders';
 
-// GET all orders
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await requireRole(req, ['manager', 'kitchen', 'host', 'staff']);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
   try {
-    const orders = db.prepare(`
-      SELECT o.*, 
-             GROUP_CONCAT(
-               json_object(
-                 'id', osh.id,
-                 'status', osh.status,
-                 'notes', osh.notes,
-                 'created_at', osh.created_at
-               ), '|||'
-             ) as status_history
-      FROM orders o
-      LEFT JOIN order_status_history osh ON o.id = osh.order_id
-      GROUP BY o.id
-      ORDER BY o.created_at DESC
-    `).all();
+    await ensureInitialized();
+    const { searchParams } = new URL(req.url);
+    const status = searchParams.get('status');
 
-    // Parse status history
-    const parsedOrders = orders.map((order: any) => ({
-      ...order,
-      items: JSON.parse(order.items),
-      status_history: order.status_history 
-        ? order.status_history.split('|||').map((h: string) => JSON.parse(h))
-        : []
+    const ordersRes = await query<{
+      id: number;
+      reference: string;
+      table_code: string | null;
+      guest_name: string | null;
+      subtotal_fils: number;
+      tax_fils: number;
+      discount_fils: number;
+      total_fils: number;
+      status: string;
+      pos_sync_status: string;
+      created_at: string;
+    }>(
+      `SELECT id, reference, table_code, guest_name, subtotal_fils, tax_fils, discount_fils, total_fils, status, pos_sync_status, created_at
+       FROM orders
+       ${status && status !== 'all' ? 'WHERE status = $1' : ''}
+       ORDER BY created_at DESC
+       LIMIT 100`,
+      status && status !== 'all' ? [status] : [],
+    );
+
+    const orderIds = ordersRes.rows.map((o) => o.id);
+    const itemsRes =
+      orderIds.length > 0
+        ? await query<{
+            order_id: number;
+            item_name: string;
+            quantity: number;
+            unit_price_fils: number;
+            line_total_fils: number;
+            dietary_note: string | null;
+          }>(
+            `SELECT order_id, item_name, quantity, unit_price_fils, line_total_fils, dietary_note
+             FROM order_items WHERE order_id = ANY($1::int[]) ORDER BY id ASC`,
+            [orderIds],
+          )
+        : { rows: [] };
+
+    const itemsByOrder = new Map<number, typeof itemsRes.rows>();
+    for (const item of itemsRes.rows) {
+      const arr = itemsByOrder.get(item.order_id) ?? [];
+      arr.push(item);
+      itemsByOrder.set(item.order_id, arr);
+    }
+
+    const orders = ordersRes.rows.map((o) => ({
+      ...o,
+      items: itemsByOrder.get(o.id) ?? [],
     }));
 
-    return NextResponse.json({ orders: parsedOrders });
-  } catch (error) {
-    console.error('Error fetching orders:', error);
+    return NextResponse.json({ orders });
+  } catch (err) {
+    console.error('Error fetching orders:', err);
     return NextResponse.json({ error: 'Failed to fetch orders' }, { status: 500 });
   }
 }
 
-// POST create new order
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
-    const { tableId, items, total } = body;
+    const raw = (await req.json()) as Record<string, unknown>;
+    const headerKey = req.headers.get('idempotency-key') || req.headers.get('x-idempotency-key') || undefined;
 
-    // Validate required fields
-    if (!items || !total) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
+    const parsed = createOrderSchema.safeParse({
+      ...raw,
+      idempotencyKey: raw.idempotencyKey ?? headerKey,
+    });
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || 'Invalid order payload.' },
+        { status: 400 },
+      );
     }
 
-    // Generate reference number
-    const reference = `ORD${String(Date.now()).slice(-6)}`;
+    const outcome = await createValidatedOrder(parsed.data);
 
-    const result = db.prepare(`
-      INSERT INTO orders (reference, table_id, items, total, status)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(reference, tableId || null, JSON.stringify(items), total, 'new');
+    if (outcome.kind === 'invalid_items') {
+      return NextResponse.json(
+        { error: outcome.error, invalidSkus: outcome.invalidSkus },
+        { status: 400 },
+      );
+    }
+    if (outcome.kind === 'insufficient_inventory') {
+      return NextResponse.json(
+        { error: outcome.error, shortages: outcome.shortages },
+        { status: 409 },
+      );
+    }
+    if (outcome.kind === 'idempotent') {
+      return NextResponse.json({
+        success: true,
+        idempotentReplay: true,
+        order: outcome.order,
+      });
+    }
 
-    // Add initial status history
-    db.prepare(`
-      INSERT INTO order_status_history (order_id, status, notes)
-      VALUES (?, ?, ?)
-    `).run(result.lastInsertRowid, 'new', 'Order created');
-
-    return NextResponse.json({ 
-      success: true, 
-      reference,
-      orderId: result.lastInsertRowid 
-    });
-  } catch (error) {
-    console.error('Error creating order:', error);
+    return NextResponse.json(
+      {
+        success: true,
+        idempotentReplay: false,
+        order: outcome.order,
+        posEventId: outcome.posEventId,
+      },
+      { status: 201 },
+    );
+  } catch (err) {
+    console.error('Error creating order:', err);
     return NextResponse.json({ error: 'Failed to create order' }, { status: 500 });
   }
 }
 
-// PATCH update order status
-export async function PATCH(req: Request) {
-  try {
-    const body = await req.json();
-    const { id, status, notes } = body;
+const patchOrderSchema = z.object({
+  id: z.coerce.number().int().positive(),
+  status: z.enum(['accepted', 'preparing', 'ready', 'served', 'cancelled', 'voided']),
+  notes: z.string().trim().max(300).optional(),
+});
 
-    if (!id || !status) {
-      return NextResponse.json({ error: 'Missing id or status' }, { status: 400 });
+export async function PATCH(req: Request) {
+  const auth = await requireRole(req, ['manager', 'kitchen']);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
+  try {
+    const parsed = patchOrderSchema.safeParse(await req.json());
+    if (!parsed.success) {
+      return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid payload' }, { status: 400 });
     }
 
-    // Update order status
-    db.prepare(`
-      UPDATE orders 
-      SET status = ?, updated_at = CURRENT_TIMESTAMP 
-      WHERE id = ?
-    `).run(status, id);
+    const outcome = await transitionOrderStatus(
+      parsed.data.id,
+      parsed.data.status,
+      auth.actor,
+      parsed.data.notes,
+    );
+    if (!outcome.ok) {
+      return NextResponse.json({ error: outcome.error }, { status: outcome.status });
+    }
 
-    // Add status history entry
-    db.prepare(`
-      INSERT INTO order_status_history (order_id, status, notes)
-      VALUES (?, ?, ?)
-    `).run(id, status, notes || null);
-
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Error updating order:', error);
-    return NextResponse.json({ error: 'Failed to update order' }, { status: 500 });
+    return NextResponse.json({ success: true, id: parsed.data.id, status: outcome.status });
+  } catch (err) {
+    console.error('Error updating order status:', err);
+    return NextResponse.json({ error: 'Failed to update order status' }, { status: 500 });
   }
 }

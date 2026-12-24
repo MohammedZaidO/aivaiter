@@ -1,17 +1,19 @@
 import { NextResponse } from 'next/server';
-import { resetDemo } from '@/lib/db';
-import { verifyAdminRequest } from '@/lib/adminAuth';
+import { requireRole } from '@/lib/rbac';
+import { initSchemaAndSeed } from '@/lib/seed';
 
 export async function POST(req: Request) {
-  const auth = verifyAdminRequest(req);
-  if (!auth.ok) {
-    return NextResponse.json({ error: auth.error }, { status: auth.status });
-  }
+  const auth = await requireRole(req, ['manager']);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
   try {
-    resetDemo();
-    return NextResponse.json({ ok: true, message: 'Demo database reset to initial state.' });
-  } catch (error) {
-    console.error('Demo reset failed:', error);
-    return NextResponse.json({ error: 'Failed to reset demo database' }, { status: 500 });
+    await initSchemaAndSeed(true);
+    return NextResponse.json({
+      success: true,
+      message: 'Synthetic hospitality dataset reset to clean seed state (including escalations, approvals, POS outbox, and audit chain).',
+    });
+  } catch (err) {
+    console.error('Demo reset failed:', err);
+    return NextResponse.json({ error: 'Failed to reset demo data' }, { status: 500 });
   }
 }

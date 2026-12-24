@@ -1,0 +1,38 @@
+name: AIVaiter CI
+
+on:
+  push:
+    branches: [feat/aivaiter-hospitality-platform]
+  pull_request:
+    branches: [recovery/local-repaired-06fe43c, main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aivaiter
+          POSTGRES_PASSWORD: aivaiter_ci_password
+          POSTGRES_DB: aivaiter
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+      - name: PostgreSQL Platform Invariant Suite (9/9)
+        env:
+          DATABASE_URL: postgresql://aivaiter:aivaiter_ci_password@127.0.0.1:5432/aivaiter
+        run: npx tsx tests/platform-invariants.test.ts

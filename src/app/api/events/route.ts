@@ -1,60 +1,26 @@
 import { NextResponse } from 'next/server';
-import { db } from '@/lib/db';
+import { query } from '@/lib/pg';
+import { requireRole } from '@/lib/rbac';
+import { ensureInitialized } from '@/lib/seed';
 
-// GET all events (for analytics)
 export async function GET(req: Request) {
+  const auth = await requireRole(req, ['manager', 'host']);
+  if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+
   try {
+    await ensureInitialized();
     const { searchParams } = new URL(req.url);
-    const eventType = searchParams.get('type');
-    const limit = parseInt(searchParams.get('limit') || '100');
-
-    let query = 'SELECT * FROM events';
-    const params: any[] = [];
-
-    if (eventType) {
-      query += ' WHERE event_type = ?';
-      params.push(eventType);
-    }
-
-    query += ' ORDER BY created_at DESC LIMIT ?';
-    params.push(limit);
-
-    const events = db.prepare(query).all(...params);
-
-    // Parse event data
-    const parsedEvents = events.map((event: any) => ({
-      ...event,
-      event_data: JSON.parse(event.event_data)
-    }));
-
-    return NextResponse.json({ events: parsedEvents });
-  } catch (error) {
-    console.error('Error fetching events:', error);
-    return NextResponse.json({ error: 'Failed to fetch events' }, { status: 500 });
-  }
-}
-
-// POST record new event
-export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const { eventType, eventData, sessionId } = body;
-
-    if (!eventType) {
-      return NextResponse.json({ error: 'Missing event_type' }, { status: 400 });
-    }
-
-    const result = db.prepare(`
-      INSERT INTO events (event_type, event_data, session_id)
-      VALUES (?, ?, ?)
-    `).run(eventType, JSON.stringify(eventData || {}), sessionId || null);
-
-    return NextResponse.json({ 
-      success: true, 
-      eventId: result.lastInsertRowid 
-    });
-  } catch (error) {
-    console.error('Error recording event:', error);
-    return NextResponse.json({ error: 'Failed to record event' }, { status: 500 });
+    const limit = Math.min(200, Math.max(1, Number(searchParams.get('limit') || 50)));
+    const res = await query(
+      `SELECT id, event_type, actor_id, actor_role, entity_type, entity_id, payload, created_at
+       FROM audit_logs
+       ORDER BY id DESC
+       LIMIT $1`,
+      [limit],
+    );
+    return NextResponse.json({ events: res.rows });
+  } catch (err) {
+    console.error('Error fetching events:', err);
+    return NextResponse.json({ error: 'Failed to load events' }, { status: 500 });
   }
 }

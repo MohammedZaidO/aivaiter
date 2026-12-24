@@ -1,17 +1,36 @@
-import type { Metadata } from "next";
-import { Manrope } from "next/font/google";
-import "./globals.css";
-import ChatWidget from "@/components/chat/ChatWidget";
+import type { Metadata } from 'next';
+import { Cormorant_Garamond, Plus_Jakarta_Sans, IBM_Plex_Mono, Noto_Sans_Arabic } from 'next/font/google';
+import './globals.css';
+import { AppProviders } from '@/components/hospitality/AppProviders';
 
-const manrope = Manrope({
-  variable: "--font-manrope",
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
+const displayFont = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-display',
+});
+
+const bodyFont = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-body',
+});
+
+const monoFont = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-code',
+});
+
+const arabicFont = Noto_Sans_Arabic({
+  subsets: ['arabic'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-arabic',
 });
 
 export const metadata: Metadata = {
-  title: "AIVaiter Dashboard | AI Restaurant Operations",
-  description: "Manage your restaurant operations with AIVaiter's AI-powered dashboard. Track bookings, inventory, customer feedback, and chat analytics in real-time.",
+  title: 'AIVaiter — Hospitality Intelligence Platform',
+  description:
+    'Multilingual guest concierge, verified-allergen menu intelligence, transactional table allocation, atomic inventory ordering, and hospitality operations command center.',
 };
 
 export default function RootLayout({
@@ -23,11 +42,10 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${manrope.variable} h-full antialiased bg-background text-foreground`}
+      className={`${displayFont.variable} ${bodyFont.variable} ${monoFont.variable} ${arabicFont.variable}`}
     >
-      <body className="min-h-full overflow-x-hidden">
-        <ChatWidget />
-        {children}
+      <body className="min-h-screen antialiased">
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

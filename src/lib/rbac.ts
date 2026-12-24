@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { query } from './pg';
+import { ensureInitialized } from './seed';
 
 export type StaffRole = 'manager' | 'host' | 'kitchen' | 'staff';
 
@@ -48,6 +49,9 @@ export async function authenticateStaff(req: Request): Promise<AuthResult> {
       };
     }
   }
+
+  // Ensure schema and seeded staff_users exist on fresh databases before querying
+  await ensureInitialized();
 
   // Check PostgreSQL staff_users by SHA-256 token hash
   const tokenHash = hashToken(provided);

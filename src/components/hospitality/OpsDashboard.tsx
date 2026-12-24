@@ -196,6 +196,8 @@ export function OpsDashboard() {
   const [escalations, setEscalations] = useState<EscalationRow[]>([]);
   const [posEvents, setPosEvents] = useState<PosEventRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
+  const [posDenied, setPosDenied] = useState(false);
+  const [auditDenied, setAuditDenied] = useState(false);
 
   const authHeaders = useMemo(
     () => ({
@@ -209,13 +211,18 @@ export function OpsDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const fetchJson = async <T,>(url: string): Promise<T | null> => {
+      const fetchWithStatus = async <T,>(url: string): Promise<{ data: T | null; status: number }> => {
         const res = await fetch(url, { headers: authHeaders });
-        if (!res.ok) return null;
-        return (await res.json()) as T;
+        if (!res.ok) return { data: null, status: res.status };
+        return { data: (await res.json()) as T, status: res.status };
       };
 
-      const [a, f, b, o, inv, fc, app, esc, pos, aud] = await Promise.all([
+      const fetchJson = async <T,>(url: string): Promise<T | null> => {
+        const { data } = await fetchWithStatus<T>(url);
+        return data;
+      };
+
+      const [a, f, b, o, inv, fc, app, esc, posRes, audRes] = await Promise.all([
         fetchJson<AnalyticsData>('/api/analytics'),
         fetchJson<FloorData>(`/api/floor?date=${encodeURIComponent(floorDate)}&time=${encodeURIComponent(floorTime)}`),
         fetchJson<{ bookings: ReservationRow[] }>('/api/bookings'),
@@ -224,8 +231,8 @@ export function OpsDashboard() {
         fetchJson<ForecastData>('/api/forecast'),
         fetchJson<{ approvals: ApprovalRow[] }>('/api/approvals'),
         fetchJson<{ escalations: EscalationRow[] }>('/api/escalations'),
-        fetchJson<{ events: PosEventRow[] }>('/api/pos'),
-        fetchJson<{ logs: AuditLogRow[] }>('/api/audit'),
+        fetchWithStatus<{ events: PosEventRow[] }>('/api/pos'),
+        fetchWithStatus<{ logs: AuditLogRow[] }>('/api/audit'),
       ]);
 
       setAnalytics(a);
@@ -236,8 +243,10 @@ export function OpsDashboard() {
       setForecast(fc);
       setApprovals(app?.approvals ?? []);
       setEscalations(esc?.escalations ?? []);
-      setPosEvents(pos?.events ?? []);
-      setAuditLogs(aud?.logs ?? []);
+      setPosDenied(posRes.status === 401 || posRes.status === 403);
+      setAuditDenied(audRes.status === 401 || audRes.status === 403);
+      setPosEvents(posRes.data?.events ?? []);
+      setAuditLogs(audRes.data?.logs ?? []);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to refresh operations data');
     } finally {
@@ -912,41 +921,68 @@ export function OpsDashboard() {
           <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="font-display text-2xl font-semibold">Simulated POS Integration Outbox</h2>
+                <h2 className="font-display text-2xl font-semibold">
+                  {isAr ? 'صندوق صادر نقطة البيع المحاكى (POS)' : 'Simulated POS Integration Outbox'}
+                </h2>
                 <p className="text-xs text-[var(--ink-muted)]">
-                  Uses PostgreSQL SKIP LOCKED outbox delivery with deterministic failure injection, retry, and dead-letter replay.
+                  {isAr
+                    ? 'يستخدم تسليم صندوق صادر PostgreSQL مع SKIP LOCKED وحقن أعطال حتمي وإعادة المحاولة وإعادة تشغيل قائمة الرسائل الفاشلة.'
+                    : 'Uses PostgreSQL SKIP LOCKED outbox delivery with deterministic failure injection, retry, and dead-letter replay.'}
                 </p>
               </div>
               {role === 'manager' && (
                 <div className="flex gap-2">
                   <button
                     type="button"
-                    onClick={() => void mutate('/api/pos', 'POST', { action: 'dispatch' }, 'Dispatched pending POS events.')}
+                    onClick={() =>
+                      void mutate(
+                        '/api/pos',
+                        'POST',
+                        { action: 'dispatch' },
+                        isAr ? 'تم إرسال أحداث نقطة البيع المعلقة.' : 'Dispatched pending POS events.',
+                      )
+                    }
                     className="rounded-lg bg-[var(--verified)] px-3 py-1.5 text-xs font-semibold text-white"
                   >
-                    Dispatch Pending
+                    {isAr ? 'إرسال المعلّق' : 'Dispatch Pending'}
                   </button>
                   <button
                     type="button"
                     onClick={() =>
-                      void mutate('/api/pos', 'POST', { action: 'simulate_failure' }, 'Injected simulated POS 504 timeout.')
+                      void mutate(
+                        '/api/pos',
+                        'POST',
+                        { action: 'simulate_failure' },
+                        isAr ? 'تم حقن مهلة 504 محاكاة لنقطة البيع.' : 'Injected simulated POS 504 timeout.',
+                      )
                     }
                     className="rounded-lg border border-[var(--danger)] px-3 py-1.5 text-xs font-semibold text-[var(--danger)]"
                   >
-                    Inject 504 Failure
+                    {isAr ? 'حقن عطل 504' : 'Inject 504 Failure'}
                   </button>
                 </div>
               )}
             </div>
 
             <div className="mt-4 space-y-2">
-              {posEvents.length === 0 ? (
-                <p className="text-xs text-[var(--ink-muted)]">No POS outbox events yet (place an order to enqueue one).</p>
+              {posDenied ? (
+                <p className="rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]">
+                  {isAr
+                    ? 'الوصول مقيد (HTTP 403): يتطلب عرض صندوق صادر نقطة البيع صلاحية المدير أو المطبخ.'
+                    : 'Access restricted (HTTP 403): Viewing the POS outbox requires Manager or Kitchen role.'}
+                </p>
+              ) : posEvents.length === 0 ? (
+                <p className="text-xs text-[var(--ink-muted)]">
+                  {isAr
+                    ? 'لا توجد أحداث في صندوق صادر نقطة البيع بعد (أنشئ طلباً لإدراج حدث).'
+                    : 'No POS outbox events yet (place an order to enqueue one).'}
+                </p>
               ) : (
                 posEvents.map((ev) => (
                   <div key={ev.event_id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border)] bg-[var(--bg)] p-3 text-xs">
                     <div>
-                      <span className="font-mono font-semibold">{ev.event_id}</span> · {ev.event_type} · attempts:{' '}
+                      <span className="font-mono font-semibold">{ev.event_id}</span> · {ev.event_type} ·{' '}
+                      {isAr ? 'المحاولات:' : 'attempts:'}{' '}
                       <span className="font-mono">{ev.attempts}/{ev.max_attempts}</span>
                       {ev.last_error && <p className="text-[var(--danger)]">{ev.last_error}</p>}
                     </div>
@@ -958,7 +994,7 @@ export function OpsDashboard() {
                           onClick={() => void mutate('/api/pos', 'POST', { action: 'replay', eventId: ev.event_id })}
                           className="rounded bg-[var(--accent)] px-2.5 py-1 text-[11px] font-semibold text-white"
                         >
-                          Replay DLQ
+                          {isAr ? 'إعادة تشغيل الفاشل' : 'Replay DLQ'}
                         </button>
                       )}
                     </div>
@@ -969,35 +1005,45 @@ export function OpsDashboard() {
           </section>
 
           <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5">
-            <h2 className="font-display text-2xl font-semibold">SHA-256 Operational Audit Trail</h2>
-            <div className="mt-3 overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[var(--border)] font-mono uppercase text-[var(--ink-muted)]">
-                  <tr>
-                    <th className="py-2 pr-3">ID</th>
-                    <th className="py-2 pr-3">Event</th>
-                    <th className="py-2 pr-3">Actor</th>
-                    <th className="py-2 pr-3">Entity</th>
-                    <th className="py-2">SHA-256 Hash</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border)] font-mono">
-                  {auditLogs.slice(0, 20).map((log) => (
-                    <tr key={log.id}>
-                      <td className="py-2 pr-3">#{log.id}</td>
-                      <td className="py-2 pr-3">{log.event_type}</td>
-                      <td className="py-2 pr-3">
-                        {log.actor_id} ({log.actor_role})
-                      </td>
-                      <td className="py-2 pr-3">
-                        {log.entity_type}:{log.entity_id}
-                      </td>
-                      <td className="py-2 text-[11px] text-[var(--ink-muted)]">{log.entry_hash.slice(0, 20)}…</td>
+            <h2 className="font-display text-2xl font-semibold">
+              {isAr ? 'سجل التدقيق التشغيلي المحمي بـ SHA-256' : 'SHA-256 Operational Audit Trail'}
+            </h2>
+            {auditDenied ? (
+              <p className="mt-3 rounded-lg border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-3 py-2 text-xs text-[var(--danger)]">
+                {isAr
+                  ? 'الوصول مقيد (HTTP 403): يتطلب عرض سجل التدقيق التشغيلي صلاحية المدير.'
+                  : 'Access restricted (HTTP 403): Viewing the SHA-256 operational audit trail requires Manager role.'}
+              </p>
+            ) : (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-left text-xs rtl:text-right">
+                  <thead className="border-b border-[var(--border)] font-mono uppercase text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="py-2 pr-3 rtl:pl-3 rtl:pr-0">{isAr ? 'المعرّف' : 'ID'}</th>
+                      <th className="py-2 pr-3 rtl:pl-3 rtl:pr-0">{isAr ? 'الحدث' : 'Event'}</th>
+                      <th className="py-2 pr-3 rtl:pl-3 rtl:pr-0">{isAr ? 'المنفّذ' : 'Actor'}</th>
+                      <th className="py-2 pr-3 rtl:pl-3 rtl:pr-0">{isAr ? 'الكيان' : 'Entity'}</th>
+                      <th className="py-2">{isAr ? 'بصمة SHA-256' : 'SHA-256 Hash'}</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border)] font-mono">
+                    {auditLogs.slice(0, 20).map((log) => (
+                      <tr key={log.id}>
+                        <td className="py-2 pr-3 rtl:pl-3 rtl:pr-0">#{log.id}</td>
+                        <td className="py-2 pr-3 rtl:pl-3 rtl:pr-0">{log.event_type}</td>
+                        <td className="py-2 pr-3 rtl:pl-3 rtl:pr-0">
+                          {log.actor_id} ({log.actor_role})
+                        </td>
+                        <td className="py-2 pr-3 rtl:pl-3 rtl:pr-0">
+                          {log.entity_type}:{log.entity_id}
+                        </td>
+                        <td className="py-2 text-[11px] text-[var(--ink-muted)]">{log.entry_hash.slice(0, 20)}…</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
           </section>
         </div>
       )}

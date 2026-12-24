@@ -33,7 +33,8 @@ async function computeForecastBaselines() {
      ORDER BY shift_date ASC, shift_name ASC`,
   );
   const rows = res.rows;
-  const splitIdx = Math.floor(rows.length * 0.8444); // matches 152 train / 28 holdout
+  const holdoutCount = Math.min(28, Math.floor(rows.length * 0.2));
+  const splitIdx = rows.length - holdoutCount; // exact 152 train / 28 holdout matching forecasting.ts
   const train = rows.slice(0, splitIdx);
   const holdout = rows.slice(splitIdx);
 
@@ -219,9 +220,13 @@ async function main() {
           duplicateOrderPrevented: o1.status === 201 && o2.status === 200 && o2.json.idempotentReplay === true && o1.json.order?.reference === o2.json.order?.reference,
         },
         forecastComparison: {
+          datasetProvenance: forecastApi.json.datasetProvenance,
+          seed: 20261224,
           dowShiftModel: {
-            wapePct: forecastApi.json.backtest?.wapePct,
-            maeCovers: forecastApi.json.backtest?.maeCovers,
+            wapePct: forecastApi.json.backtestMetrics?.overallWapePct,
+            maeCovers: forecastApi.json.backtestMetrics?.overallMaeCovers,
+            lunchWapePct: forecastApi.json.backtestMetrics?.lunchWapePct,
+            dinnerWapePct: forecastApi.json.backtestMetrics?.dinnerWapePct,
           },
           ...baselines,
         },

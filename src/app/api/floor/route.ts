@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { authenticateStaff } from '@/lib/rbac';
 import { getFloorAvailability } from '@/lib/services/reservations';
 
 export async function GET(req: Request) {
@@ -11,6 +12,17 @@ export async function GET(req: Request) {
     const floor = await getFloorAvailability(date, time, Number.isFinite(duration) ? duration : 90);
     if (!floor) {
       return NextResponse.json({ error: 'Invalid date or time format.' }, { status: 400 });
+    }
+
+    const auth = await authenticateStaff(req);
+    if (!auth.ok) {
+      return NextResponse.json({
+        ...floor,
+        tables: floor.tables.map((t) => ({
+          ...t,
+          reservation: null,
+        })),
+      });
     }
     return NextResponse.json(floor);
   } catch (err) {

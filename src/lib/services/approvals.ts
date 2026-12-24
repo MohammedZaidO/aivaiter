@@ -53,6 +53,24 @@ export async function decideManagerApproval(opts: {
       };
     }
 
+    // Guard against reviving an already-cancelled or non-pending reservation
+    if (approval.action_type === 'large_party_override' && approval.entity_type === 'reservation') {
+      const targetRes = await client.query<{ status: string }>(
+        `SELECT status FROM reservations WHERE reference = $1 FOR UPDATE`,
+        [approval.entity_id],
+      );
+      if (!targetRes.rows[0]) {
+        return { ok: false, status: 404, error: `Reservation ${approval.entity_id} no longer exists.` };
+      }
+      if (targetRes.rows[0].status !== 'pending_approval') {
+        return {
+          ok: false,
+          status: 409,
+          error: `Reservation ${approval.entity_id} is already '${targetRes.rows[0].status}' and cannot be changed via approval.`,
+        };
+      }
+    }
+
     await client.query(
       `UPDATE manager_approvals
        SET status = $1, decided_by = $2, decision_notes = $3, decided_at = NOW()

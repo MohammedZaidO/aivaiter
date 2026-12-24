@@ -122,12 +122,38 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: parsed.error.issues[0]?.message || 'Invalid payload' }, { status: 400 });
     }
 
+    const currentRes = await query<{ id: number; reference: string; status: string }>(
+      `SELECT id, reference, status FROM reservations WHERE id = $1`,
+      [parsed.data.id],
+    );
+    const existing = currentRes.rows[0];
+    if (!existing) {
+      return NextResponse.json({ error: 'Reservation not found.' }, { status: 404 });
+    }
+
+    if (
+      existing.status === 'pending_approval' &&
+      parsed.data.status !== 'cancelled' &&
+      parsed.data.status !== 'pending_approval'
+    ) {
+      return NextResponse.json(
+        { error: 'Pending large-party reservations must be confirmed via manager approval (/api/approvals).' },
+        { status: 403 },
+      );
+    }
+
     const res = await query<{ id: number; reference: string; status: string }>(
       `UPDATE reservations SET status = $1, updated_at = NOW() WHERE id = $2 RETURNING id, reference, status`,
       [parsed.data.status, parsed.data.id],
     );
-    if (!res.rows[0]) {
-      return NextResponse.json({ error: 'Reservation not found.' }, { status: 404 });
+
+    if (parsed.data.status === 'cancelled') {
+      await query(
+        `UPDATE manager_approvals
+         SET status = 'rejected', decided_by = $1, decision_notes = 'Reservation cancelled', decided_at = NOW()
+         WHERE entity_type = 'reservation' AND entity_id = $2 AND status = 'pending'`,
+        [auth.actor.email, existing.reference],
+      );
     }
 
     await appendAuditLog({

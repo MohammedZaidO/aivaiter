@@ -1,7 +1,11 @@
 import crypto from 'node:crypto';
 import { query } from '../pg';
 import { formatAed } from '../money';
-import { extractAllergensFromText, recommendVerifiedAllergenSafeMenu } from './allergens';
+import {
+  extractAllergensFromText,
+  extractUntrackedAllergensFromText,
+  recommendVerifiedAllergenSafeMenu,
+} from './allergens';
 import { getFloorAvailability } from './reservations';
 import { appendAuditLog } from '../audit';
 import { ensureInitialized } from '../seed';
@@ -48,8 +52,43 @@ export async function handleConciergeMessage(req: ConciergeRequest): Promise<Con
 
   // 1. Allergen / Dietary Safety Tool (HARD SAFETY GATE — never delegated to unverified LLM)
   const allergens = extractAllergensFromText(text);
+  const untrackedAllergens = extractUntrackedAllergensFromText(text);
   const mentionsAllergy = /\b(allerg|intoleran|free|safe|dietary)\b|حساسية|خالي\s*من/i.test(text);
-  if (allergens.length > 0 || mentionsAllergy) {
+  if (allergens.length > 0 || untrackedAllergens.length > 0 || mentionsAllergy) {
+    if (untrackedAllergens.length > 0) {
+      const ticketId = `ESC-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      await query(
+        `INSERT INTO escalations (ticket_id, category, priority, guest_name, contact, reason, status)
+         VALUES ($1, 'allergen_safety', 'high', $2, $3, $4, 'open')`,
+        [
+          ticketId,
+          req.guestName || 'Guest',
+          req.guestPhone || null,
+          `Guest reported untracked allergen(s): ${untrackedAllergens.join(', ')}. Query: "${text.slice(0, 300)}"`,
+        ],
+      );
+      await appendAuditLog({
+        eventType: 'escalation.allergen_safety_created',
+        actorId: 'concierge',
+        actorRole: 'system',
+        entityType: 'escalation',
+        entityId: ticketId,
+        payload: { allergens, untrackedAllergens },
+      });
+      return {
+        reply:
+          lang === 'ar'
+            ? `لا يحتوي سجلنا الموثق على تحقق رسمي لمسببات الحساسية (${untrackedAllergens.join('، ')}). لا يمكنني التوصية بأطباق دون تأكيد الشيف؛ تم فتح تذكرة تحقق مباشر برقم ${ticketId}.`
+            : `Our verified allergen ledger does not track (${untrackedAllergens.join(', ')}), so I cannot safely recommend dishes without chef verification. I have opened high-priority kitchen verification ticket ${ticketId}.`,
+        lang,
+        intent: 'allergen_query',
+        toolUsed: 'allergen_untracked_escalation',
+        verifiedData: { allergens, untrackedAllergens },
+        escalationTicketId: ticketId,
+        provider: 'deterministic',
+      };
+    }
+
     if (allergens.length === 0) {
       return {
         reply:

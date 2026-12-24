@@ -20,14 +20,22 @@ export type StandardAllergen = (typeof STANDARD_ALLERGENS)[number];
 const ALLERGEN_PATTERNS: Array<{ allergen: StandardAllergen; regex: RegExp }> = [
   { allergen: 'peanuts', regex: /\b(peanuts?|groundnuts?)\b|فول\s*سوداني/i },
   { allergen: 'nuts', regex: /\b(tree\s*nuts?|nuts?|almonds?|pistachios?|cashews?|walnuts?|hazelnuts?)\b|مكسرات|لوز|فستق/i },
-  { allergen: 'gluten', regex: /\b(gluten|celiac|coeliac|wheat)\b|جلوتين|قمح/i },
-  { allergen: 'dairy', regex: /\b(dairy|lactose|milk|butter|cheese|cream)\b|حليب|ألبان|جبن|لاكتوز/i },
-  { allergen: 'shellfish', regex: /\b(shellfish|shrimp|prawns?|crab|lobster)\b|محار|روبيان|جمبري/i },
-  { allergen: 'fish', regex: /\b(fish|seafood|sea\s*bass)\b|سمك|مأكولات\s*بحرية/i },
-  { allergen: 'eggs', regex: /\b(eggs?)\b|بيض/i },
-  { allergen: 'soy', regex: /\b(soy|soya)\b|صويا/i },
+  { allergen: 'gluten', regex: /\b(gluten|celiac|coeliac|wheat|barley|rye)\b|جلوتين|قمح/i },
+  { allergen: 'dairy', regex: /\b(dairy|lactose|milk|butter|cheese|cream|casein|whey|ghee)\b|حليب|ألبان|جبن|لاكتوز|كازين/i },
+  { allergen: 'shellfish', regex: /\b(shellfish|shrimp|prawns?|crab|lobster|crustaceans?)\b|محار|روبيان|جمبري/i },
+  { allergen: 'fish', regex: /\b(fish|seafood|sea\s*bass|salmon|tuna)\b|سمك|مأكولات\s*بحرية/i },
+  { allergen: 'eggs', regex: /\b(eggs?|albumin)\b|بيض/i },
+  { allergen: 'soy', regex: /\b(soy|soya|soybeans?|tofu)\b|صويا/i },
   { allergen: 'sesame', regex: /\b(sesame|tahini)\b|سمسم|طحينة/i },
 ];
+
+const UNTRACKED_ALLERGEN_PATTERN =
+  /\b(mustard|celery|lupin|sulfites?|sulphites?|mollus[ck]s?|corn|garlic|onion|nightshades?|kiwi|banana|strawberry|coconut|citrus|msg|histamine|fructose)\b/i;
+
+export function extractUntrackedAllergensFromText(text: string): string[] {
+  const matches = text.match(new RegExp(UNTRACKED_ALLERGEN_PATTERN.source, 'gi'));
+  return matches ? [...new Set(matches.map((m) => m.toLowerCase()))] : [];
+}
 
 export interface MenuItemAllergenRow {
   id: number;
